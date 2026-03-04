@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工贸一体厂盈利测算模型</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        body {
+            font-family: 'Inter', 'Noto Sans SC', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #e2e8f0;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .input-field {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            color: #f8fafc;
+            transition: all 0.3s ease;
+        }
+        .input-field:focus {
+            border-color: #10b981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+            outline: none;
+        }
+        .gradient-text {
+            background: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .metric-card {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(52, 211, 153, 0.05) 100%);
+            border-left: 4px solid #10b981;
+        }
+        .warning-card {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(251, 191, 36, 0.05) 100%);
+            border-left: 4px solid #f59e0b;
+        }
+        .danger-card {
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.1) 0%, rgba(248, 113, 113, 0.05) 100%);
+            border-left: 4px solid #ef4444;
+        }
+        .tab-active {
+            background: #10b981;
+            color: white;
+        }
+        .tab-inactive {
+            background: rgba(30, 41, 59, 0.5);
+            color: #94a3b8;
+        }
+        .tab-inactive:hover {
+            background: rgba(51, 65, 85, 0.8);
+            color: #e2e8f0;
+        }
+        .slider {
+            -webkit-appearance: none;
+            height: 6px;
+            border-radius: 5px;
+            background: #334155;
+            outline: none;
+        }
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #10b981;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+        }
+        .chart-container {
+            position: relative;
+            height: 250px;
+            width: 100%;
+        }
+        .chart-container-sm {
+            position: relative;
+            height: 200px;
+            width: 100%;
+        }
+        /* 修复无限拉长问题 - 限制最大高度 */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.5rem;
+            max-width: 80rem;
+            margin: 0 auto;
+        }
+        @media (min-width: 1024px) {
+            .main-grid {
+                grid-template-columns: 1fr 2fr;
+            }
+        }
+        /* 确保面板不会无限扩展 */
+        .input-panel {
+            max-height: fit-content;
+            height: auto;
+        }
+        .dashboard-panel {
+            height: auto;
+            min-height: 0;
+        }
+    </style>
+<base target="_blank">
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- Header -->
+    <header class="max-w-7xl mx-auto mb-8">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+                <h1 class="text-4xl font-bold mb-2">
+                    <span class="gradient-text">AZWLUX</span> 
+                    <span class="text-slate-300 text-2xl font-light">| 工贸一体量本利测算模型</span>
+                </h1>
+                <p class="text-slate-400">制造与贸易全链条财务分析系统</p>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="resetDefaults()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition text-sm font-medium">
+                    重置默认
+                </button>
+                <button onclick="exportReport()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 transition text-sm font-medium shadow-lg shadow-emerald-500/20">
+                    导出报告
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content - 修复后的网格布局 -->
+    <div class="main-grid">
+        
+        <!-- Left Sidebar: Input Parameters -->
+        <div class="space-y-6 input-panel">
+            
+            <!-- Navigation Tabs -->
+            <div class="glass-panel rounded-2xl p-2 flex flex-wrap gap-2">
+                <button onclick="switchTab('production')" id="tab-production" class="tab-active flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all">生产端</button>
+                <button onclick="switchTab('trade')" id="tab-trade" class="tab-inactive flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all">贸易端</button>
+                <button onclick="switchTab('finance')" id="tab-finance" class="tab-inactive flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all">财务</button>
+            </div>
+
+            <!-- Production Inputs -->
+            <div id="panel-production" class="glass-panel rounded-2xl p-6 space-y-6">
+                <h2 class="text-xl font-semibold text-emerald-400 flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                    生产制造参数
+                </h2>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">月产能 (件)</label>
+                        <input type="number" id="monthlyCapacity" value="100" class="input-field w-full rounded-lg px-4 py-2 text-lg font-mono" onchange="calculate()">
+                        <input type="range" min="100" max="50000" value="100" class="slider w-full mt-2" oninput="syncSlider('monthlyCapacity', this.value)">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">产能利用率 (%)</label>
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="utilizationRate" value="100" class="input-field w-24 rounded-lg px-3 py-2 text-center" onchange="calculate()">
+                            <input type="range" min="1" max="100" value="100" class="slider flex-1" oninput="syncSlider('utilizationRate', this.value)">
+                        </div>
+                    </div>
+
+                    <div class="border-t border-slate-700 pt-4">
+                        <h3 class="text-sm font-semibold text-slate-300 mb-3">单位成本结构 (RMB/件)</h3>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="text-xs text-slate-500">LED灯珠</label>
+                                <input type="number" id="costLed" value="25" class="input-field w-full rounded px-3 py-1 text-sm" onchange="calculate()">
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500">铝基板/散热</label>
+                                <input type="number" id="costAluminum" value="18" class="input-field w-full rounded px-3 py-1 text-sm" onchange="calculate()">
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500">驱动电源</label>
+                                <input type="number" id="costDriver" value="22" class="input-field w-full rounded px-3 py-1 text-sm" onchange="calculate()">
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500">外壳/结构件</label>
+                                <input type="number" id="costHousing" value="15" class="input-field w-full rounded px-3 py-1 text-sm" onchange="calculate()">
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500">人工组装</label>
+                                <input type="number" id="costLabor" value="12" class="input-field w-full rounded px-3 py-1 text-sm" onchange="calculate()">
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500">包装辅料</label>
+                                <input type="number" id="costPackaging" value="8" class="input-field w-full rounded px-3 py-1 text-sm" onchange="calculate()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-800/50 rounded-lg p-3">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-slate-400">单位变动成本</span>
+                            <span class="text-lg font-bold text-emerald-400" id="unitVariableCost">¥100</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trade Inputs -->
+            <div id="panel-trade" class="glass-panel rounded-2xl p-6 space-y-6 hidden">
+                <h2 class="text-xl font-semibold text-blue-400 flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    国际贸易参数
+                </h2>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">出口比例 (%)</label>
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="exportRatio" value="0" class="input-field w-24 rounded-lg px-3 py-2 text-center" onchange="calculate()">
+                            <span class="text-xs text-slate-500">剩余为内销</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">出口单价 (USD)</label>
+                        <input type="number" id="exportPrice" value="35" step="0.1" class="input-field w-full rounded-lg px-4 py-2 text-lg font-mono" onchange="calculate()">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">内销单价 (RMB)</label>
+                        <input type="number" id="domesticPrice" value="220" class="input-field w-full rounded-lg px-4 py-2 text-lg font-mono" onchange="calculate()">
+                    </div>
+
+                    <div class="border-t border-slate-700 pt-4 space-y-3">
+                        <h3 class="text-sm font-semibold text-slate-300">贸易成本</h3>
+                        
+                        <div>
+                            <label class="text-xs text-slate-500 flex justify-between">
+                                <span>物流仓储 (%)</span>
+                                <span class="text-slate-400">含海运/仓储</span>
+                            </label>
+                            <input type="number" id="costLogistics" value="8" class="input-field w-full rounded px-3 py-1 text-sm" onchange="calculate()">
+                        </div>
+                        
+                        <div>
+                            <label class="text-xs text-slate-500">平台/渠道费 (%)</label>
+                            <input type="number" id="costPlatform" value="10" class="input-field w-full rounded px-3 py-1 text-sm" onchange="calculate()">
+                        </div>
+
+                        <div>
+                            <label class="text-xs text-slate-500">关税/退税净值 (%)</label>
+                            <input type="number" id="costTariff" value="3" class="input-field w-full rounded px-3 py-1 text-sm" onchange="calculate()">
+                            <p class="text-xs text-slate-600 mt-1">正值为净成本，负值为退税收益</p>
+                        </div>
+
+                        <div>
+                            <label class="text-xs text-slate-500 flex justify-between">
+                                <span>汇率 (USD/CNY)</span>
+                                <span class="text-emerald-400" id="exchangeRateDisplay">7.20</span>
+                            </label>
+                            <input type="range" min="6.8" max="7.5" step="0.01" value="7.20" class="slider w-full mt-1" id="exchangeRate" oninput="document.getElementById('exchangeRateDisplay').textContent=this.value; calculate()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Finance Inputs -->
+            <div id="panel-finance" class="glass-panel rounded-2xl p-6 space-y-6 hidden">
+                <h2 class="text-xl font-semibold text-purple-400 flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    固定成本与财务
+                </h2>
+
+                <div class="space-y-4">
+                    <div class="border-b border-slate-700 pb-4">
+                        <h3 class="text-sm font-semibold text-slate-300 mb-3">月度固定成本 (RMB)</h3>
+                        
+                        <div class="space-y-3">
+                            <div class="flex justify-between items-center">
+                                <label class="text-xs text-slate-500">厂房租金</label>
+                                <input type="number" id="fixedRent" value="1000" class="input-field w-32 rounded px-3 py-1 text-sm text-right" onchange="calculate()">
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <label class="text-xs text-slate-500">管理人员工资</label>
+                                <input type="number" id="fixedSalary" value="1000" class="input-field w-32 rounded px-3 py-1 text-sm text-right" onchange="calculate()">
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <label class="text-xs text-slate-500">设备折旧</label>
+                                <input type="number" id="fixedDepreciation" value="1000" class="input-field w-32 rounded px-3 py-1 text-sm text-right" onchange="calculate()">
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <label class="text-xs text-slate-500">研发/认证</label>
+                                <input type="number" id="fixedRd" value="1000" class="input-field w-32 rounded px-3 py-1 text-sm text-right" onchange="calculate()">
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <label class="text-xs text-slate-500">其他管理费用</label>
+                                <input type="number" id="fixedOther" value="1000" class="input-field w-32 rounded px-3 py-1 text-sm text-right" onchange="calculate()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-800/50 rounded-lg p-3">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-slate-400">月度固定成本合计</span>
+                            <span class="text-lg font-bold text-purple-400" id="totalFixedCost">¥115,000</span>
+                        </div>
+                    </div>
+
+                    <div class="pt-2">
+                        <label class="block text-sm font-medium text-slate-400 mb-1">企业所得税率 (%)</label>
+                        <input type="number" id="taxRate" value="15" class="input-field w-full rounded-lg px-4 py-2" onchange="calculate()">
+                        <p class="text-xs text-slate-600 mt-1">高新技术企业可降至15%</p>
+                    </div>
+
+                    <div class="pt-2">
+                        <label class="block text-sm font-medium text-slate-400 mb-1">初期投入 (设备/装修)</label>
+                        <input type="number" id="initialInvestment" value="30000" class="input-field w-full rounded-lg px-4 py-2" onchange="calculate()">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Side: Dashboard -->
+        <div class="space-y-6 dashboard-panel">
+            
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="metric-card rounded-2xl p-6 relative overflow-hidden group hover:scale-105 transition-transform duration-300">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full -mr-16 -mt-16 blur-2xl group-hover:bg-emerald-500/20 transition-all"></div>
+                    <p class="text-slate-400 text-sm font-medium mb-1">月度净利润</p>
+                    <h3 class="text-3xl font-bold text-white mb-2" id="monthlyProfit">¥0</h3>
+                    <div class="flex items-center gap-2 text-sm">
+                        <span class="text-emerald-400 font-medium" id="profitMargin">0%</span>
+                        <span class="text-slate-500">净利率</span>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6 relative overflow-hidden group hover:scale-105 transition-transform duration-300 border-l-4 border-blue-500">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full -mr-16 -mt-16 blur-2xl group-hover:bg-blue-500/20 transition-all"></div>
+                    <p class="text-slate-400 text-sm font-medium mb-1">盈亏平衡点</p>
+                    <h3 class="text-3xl font-bold text-white mb-2" id="breakEvenUnits">0</h3>
+                    <div class="flex items-center gap-2 text-sm">
+                        <span class="text-blue-400 font-medium" id="breakEvenUtilization">0%</span>
+                        <span class="text-slate-500">产能利用率</span>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6 relative overflow-hidden group hover:scale-105 transition-transform duration-300 border-l-4 border-purple-500">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full -mr-16 -mt-16 blur-2xl group-hover:bg-purple-500/20 transition-all"></div>
+                    <p class="text-slate-400 text-sm font-medium mb-1">投资回报期</p>
+                    <h3 class="text-3xl font-bold text-white mb-2" id="paybackPeriod">0</h3>
+                    <div class="flex items-center gap-2 text-sm">
+                        <span class="text-purple-400 font-medium">月</span>
+                        <span class="text-slate-500">静态回收期</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Section - 修复：明确指定高度容器 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Profit Structure Chart -->
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-lg font-semibold mb-4 text-slate-200">月度盈利结构</h3>
+                    <div class="chart-container">
+                        <canvas id="profitChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Cost Breakdown -->
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="text-lg font-semibold mb-4 text-slate-200">单位成本构成</h3>
+                    <div class="chart-container">
+                        <canvas id="costChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sensitivity Analysis - 修复：明确指定高度 -->
+            <div class="glass-panel rounded-2xl p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-semibold text-slate-200">敏感性分析：产能利用率 vs 净利润</h3>
+                    <span class="text-xs text-slate-500 bg-slate-800 px-3 py-1 rounded-full">当前点位高亮显示</span>
+                </div>
+                <div class="chart-container-sm">
+                    <canvas id="sensitivityChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Detailed Metrics Table -->
+            <div class="glass-panel rounded-2xl p-6 overflow-hidden">
+                <h3 class="text-lg font-semibold mb-4 text-slate-200">详细财务测算表</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="border-b border-slate-700 text-slate-400">
+                                <th class="text-left py-3 px-4">项目</th>
+                                <th class="text-right py-3 px-4">月度金额 (RMB)</th>
+                                <th class="text-right py-3 px-4">占比/说明</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-800" id="financialTable">
+                            <!-- Dynamic content -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Risk Alerts -->
+            <div id="riskAlerts" class="space-y-3">
+                <!-- Dynamic risk alerts -->
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Global chart instances
+        let profitChart, costChart, sensitivityChart;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            initCharts();
+            calculate();
+        });
+
+        function switchTab(tab) {
+            // Hide all panels
+            document.getElementById('panel-production').classList.add('hidden');
+            document.getElementById('panel-trade').classList.add('hidden');
+            document.getElementById('panel-finance').classList.add('hidden');
+            
+            // Reset all tabs
+            document.getElementById('tab-production').classList.remove('tab-active');
+            document.getElementById('tab-production').classList.add('tab-inactive');
+            document.getElementById('tab-trade').classList.remove('tab-active');
+            document.getElementById('tab-trade').classList.add('tab-inactive');
+            document.getElementById('tab-finance').classList.remove('tab-active');
+            document.getElementById('tab-finance').classList.add('tab-inactive');
+            
+            // Show selected
+            document.getElementById('panel-' + tab).classList.remove('hidden');
+            document.getElementById('tab-' + tab).classList.remove('tab-inactive');
+            document.getElementById('tab-' + tab).classList.add('tab-active');
+        }
+
+        function syncSlider(inputId, value) {
+            document.getElementById(inputId).value = value;
+            calculate();
+        }
+
+        function resetDefaults() {
+            document.getElementById('monthlyCapacity').value = 100;
+            document.getElementById('utilizationRate').value = 100;
+            document.getElementById('costLed').value = 25;
+            document.getElementById('costAluminum').value = 18;
+            document.getElementById('costDriver').value = 22;
+            document.getElementById('costHousing').value = 15;
+            document.getElementById('costLabor').value = 12;
+            document.getElementById('costPackaging').value = 8;
+            document.getElementById('exportRatio').value = 50;
+            document.getElementById('exportPrice').value = 35;
+            document.getElementById('domesticPrice').value = 220;
+            document.getElementById('costLogistics').value = 8;
+            document.getElementById('costPlatform').value = 10;
+            document.getElementById('costTariff').value = 3;
+            document.getElementById('exchangeRate').value = 7.20;
+            document.getElementById('exchangeRateDisplay').textContent = '7.20';
+            document.getElementById('fixedRent').value = 1000;
+            document.getElementById('fixedSalary').value = 1000;
+            document.getElementById('fixedDepreciation').value = 1000;
+            document.getElementById('fixedRd').value = 1000;
+            document.getElementById('fixedOther').value = 1000;
+            document.getElementById('taxRate').value = 15;
+            document.getElementById('initialInvestment').value = 30000;
+            
+            calculate();
+        }
+
+        function calculate() {
+            // Get inputs
+            const monthlyCapacity = parseFloat(document.getElementById('monthlyCapacity').value) || 0;
+            const utilizationRate = parseFloat(document.getElementById('utilizationRate').value) || 0;
+            const actualProduction = Math.floor(monthlyCapacity * utilizationRate / 100);
+            
+            // Unit costs
+            const costLed = parseFloat(document.getElementById('costLed').value) || 0;
+            const costAluminum = parseFloat(document.getElementById('costAluminum').value) || 0;
+            const costDriver = parseFloat(document.getElementById('costDriver').value) || 0;
+            const costHousing = parseFloat(document.getElementById('costHousing').value) || 0;
+            const costLabor = parseFloat(document.getElementById('costLabor').value) || 0;
+            const costPackaging = parseFloat(document.getElementById('costPackaging').value) || 0;
+            const unitVariableCost = costLed + costAluminum + costDriver + costHousing + costLabor + costPackaging;
+            
+            // Trade params
+            const exportRatio = parseFloat(document.getElementById('exportRatio').value) || 0;
+            const exportPriceUSD = parseFloat(document.getElementById('exportPrice').value) || 0;
+            const domesticPrice = parseFloat(document.getElementById('domesticPrice').value) || 0;
+            const costLogistics = parseFloat(document.getElementById('costLogistics').value) || 0;
+            const costPlatform = parseFloat(document.getElementById('costPlatform').value) || 0;
+            const costTariff = parseFloat(document.getElementById('costTariff').value) || 0;
+            const exchangeRate = parseFloat(document.getElementById('exchangeRate').value) || 7.2;
+            
+            // Fixed costs
+            const fixedRent = parseFloat(document.getElementById('fixedRent').value) || 0;
+            const fixedSalary = parseFloat(document.getElementById('fixedSalary').value) || 0;
+            const fixedDepreciation = parseFloat(document.getElementById('fixedDepreciation').value) || 0;
+            const fixedRd = parseFloat(document.getElementById('fixedRd').value) || 0;
+            const fixedOther = parseFloat(document.getElementById('fixedOther').value) || 0;
+            const totalFixedCost = fixedRent + fixedSalary + fixedDepreciation + fixedRd + fixedOther;
+            
+            const taxRate = parseFloat(document.getElementById('taxRate').value) || 15;
+            const initialInvestment = parseFloat(document.getElementById('initialInvestment').value) || 0;
+            
+            // Calculations
+            const exportVolume = Math.floor(actualProduction * exportRatio / 100);
+            const domesticVolume = actualProduction - exportVolume;
+            
+            const exportRevenueRMB = exportVolume * exportPriceUSD * exchangeRate;
+            const domesticRevenue = domesticVolume * domesticPrice;
+            const totalRevenue = exportRevenueRMB + domesticRevenue;
+            
+            const totalVariableCost = actualProduction * unitVariableCost;
+            
+            // Trade costs calculation
+            const logisticsCost = totalRevenue * costLogistics / 100;
+            const platformCost = totalRevenue * costPlatform / 100;
+            const tariffCost = totalRevenue * costTariff / 100;
+            const totalTradeCost = logisticsCost + platformCost + tariffCost;
+            
+            const grossProfit = totalRevenue - totalVariableCost - totalTradeCost;
+            const operatingProfit = grossProfit - totalFixedCost;
+            const tax = Math.max(0, operatingProfit * taxRate / 100);
+            const netProfit = operatingProfit - tax;
+            
+            // Metrics
+            const profitMargin = totalRevenue > 0 ? (netProfit / totalRevenue * 100) : 0;
+            const contributionMargin = unitVariableCost + (totalTradeCost / actualProduction);
+            const breakEvenUnits = totalFixedCost / ((totalRevenue / actualProduction) - contributionMargin);
+            const breakEvenUtilization = monthlyCapacity > 0 ? (breakEvenUnits / monthlyCapacity * 100) : 0;
+            const paybackPeriod = netProfit > 0 ? Math.ceil(initialInvestment / netProfit) : 999;
+            
+            // Update UI
+            document.getElementById('unitVariableCost').textContent = '¥' + unitVariableCost.toFixed(0);
+            document.getElementById('totalFixedCost').textContent = '¥' + totalFixedCost.toLocaleString();
+            document.getElementById('monthlyProfit').textContent = '¥' + netProfit.toLocaleString(undefined, {maximumFractionDigits: 0});
+            document.getElementById('profitMargin').textContent = profitMargin.toFixed(1) + '%';
+            document.getElementById('breakEvenUnits').textContent = Math.ceil(breakEvenUnits).toLocaleString() + ' 件';
+            document.getElementById('breakEvenUtilization').textContent = breakEvenUtilization.toFixed(1) + '%';
+            document.getElementById('paybackPeriod').textContent = paybackPeriod === 999 ? '∞' : paybackPeriod;
+            
+            // Update table
+            updateFinancialTable({
+                actualProduction, exportVolume, domesticVolume, exportRevenueRMB, domesticRevenue, totalRevenue,
+                totalVariableCost, unitVariableCost, logisticsCost, platformCost, tariffCost, totalTradeCost,
+                grossProfit, totalFixedCost, operatingProfit, tax, netProfit, profitMargin
+            });
+            
+            // Update charts
+            updateCharts({
+                totalRevenue, totalVariableCost, totalTradeCost, totalFixedCost, tax, netProfit,
+                costLed, costAluminum, costDriver, costHousing, costLabor, costPackaging,
+                monthlyCapacity, totalFixedCost, unitVariableCost, contributionMargin
+            });
+            
+            // Check risks
+            checkRisks({
+                profitMargin, breakEvenUtilization, netProfit, utilizationRate, exportRatio,
+                unitVariableCost, domesticPrice, exportPriceUSD, exchangeRate
+            });
+        }
+
+        function updateFinancialTable(data) {
+            const tbody = document.getElementById('financialTable');
+            tbody.innerHTML = `
+                <tr class="hover:bg-slate-800/50 transition">
+                    <td class="py-3 px-4 text-slate-300">实际产量</td>
+                    <td class="py-3 px-4 text-right font-mono text-emerald-400">${data.actualProduction.toLocaleString()} 件</td>
+                    <td class="py-3 px-4 text-right text-slate-500">出口: ${data.exportVolume} | 内销: ${data.domesticVolume}</td>
+                </tr>
+                <tr class="hover:bg-slate-800/50 transition">
+                    <td class="py-3 px-4 text-slate-300 font-semibold">营业收入</td>
+                    <td class="py-3 px-4 text-right font-mono text-emerald-400 font-bold">¥${data.totalRevenue.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                    <td class="py-3 px-4 text-right text-slate-500">出口: ¥${data.exportRevenueRMB.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                </tr>
+                <tr class="hover:bg-slate-800/50 transition">
+                    <td class="py-3 px-4 text-slate-400 pl-8">减：变动成本</td>
+                    <td class="py-3 px-4 text-right font-mono text-red-400">-¥${data.totalVariableCost.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                    <td class="py-3 px-4 text-right text-slate-500">单位: ¥${data.unitVariableCost.toFixed(0)}</td>
+                </tr>
+                <tr class="hover:bg-slate-800/50 transition">
+                    <td class="py-3 px-4 text-slate-400 pl-8">减：贸易费用</td>
+                    <td class="py-3 px-4 text-right font-mono text-red-400">-¥${data.totalTradeCost.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                    <td class="py-3 px-4 text-right text-slate-500">物流+平台+关税</td>
+                </tr>
+                <tr class="bg-slate-800/30">
+                    <td class="py-3 px-4 text-slate-300 font-semibold">毛利润</td>
+                    <td class="py-3 px-4 text-right font-mono text-blue-400 font-bold">¥${data.grossProfit.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                    <td class="py-3 px-4 text-right text-slate-500">${(data.grossProfit/data.totalRevenue*100).toFixed(1)}% 毛利率</td>
+                </tr>
+                <tr class="hover:bg-slate-800/50 transition">
+                    <td class="py-3 px-4 text-slate-400 pl-8">减：固定成本</td>
+                    <td class="py-3 px-4 text-right font-mono text-red-400">-¥${data.totalFixedCost.toLocaleString()}</td>
+                    <td class="py-3 px-4 text-right text-slate-500">生产+管理费用</td>
+                </tr>
+                <tr class="hover:bg-slate-800/50 transition">
+                    <td class="py-3 px-4 text-slate-300">营业利润</td>
+                    <td class="py-3 px-4 text-right font-mono ${data.operatingProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}">¥${data.operatingProfit.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                    <td class="py-3 px-4 text-right text-slate-500">EBIT</td>
+                </tr>
+                <tr class="hover:bg-slate-800/50 transition">
+                    <td class="py-3 px-4 text-slate-400 pl-8">减：所得税</td>
+                    <td class="py-3 px-4 text-right font-mono text-red-400">-¥${data.tax.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                    <td class="py-3 px-4 text-right text-slate-500">税率 ${document.getElementById('taxRate').value}%</td>
+                </tr>
+                <tr class="bg-emerald-900/20 border-t-2 border-emerald-500/30">
+                    <td class="py-4 px-4 text-emerald-400 font-bold text-lg">净利润</td>
+                    <td class="py-4 px-4 text-right font-mono text-emerald-400 font-bold text-xl">¥${data.netProfit.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                    <td class="py-4 px-4 text-right text-emerald-400 font-bold">${data.profitMargin.toFixed(1)}% 净利率</td>
+                </tr>
+            `;
+        }
+
+        function checkRisks(metrics) {
+            const container = document.getElementById('riskAlerts');
+            let alerts = [];
+            
+            if (metrics.profitMargin < 5) {
+                alerts.push({
+                    type: 'danger',
+                    title: '利润率过低',
+                    msg: `当前净利率 ${metrics.profitMargin.toFixed(1)}%，低于安全阈值 5%，建议优化成本结构或提高售价。`
+                });
+            }
+            
+            if (metrics.breakEvenUtilization > 80) {
+                alerts.push({
+                    type: 'warning',
+                    title: '盈亏平衡点过高',
+                    msg: `需达到 ${metrics.breakEvenUtilization.toFixed(0)}% 产能利用率方可盈亏平衡，经营风险较大。`
+                });
+            }
+            
+            if (metrics.netProfit < 0) {
+                alerts.push({
+                    type: 'danger',
+                    title: '亏损预警',
+                    msg: '当前参数下企业处于亏损状态，请检查定价策略或成本控制。'
+                });
+            }
+            
+            if (metrics.utilizationRate > 90) {
+                alerts.push({
+                    type: 'warning',
+                    title: '产能瓶颈',
+                    msg: '产能利用率超过90%，考虑扩产或外协以满足订单需求。'
+                });
+            }
+            
+            if (metrics.exportRatio > 80) {
+                alerts.push({
+                    type: 'warning',
+                    title: '汇率风险',
+                    msg: '出口比例过高，建议采用外汇对冲工具锁定汇率风险。'
+                });
+            }
+            
+            if (alerts.length === 0) {
+                alerts.push({
+                    type: 'success',
+                    title: '经营状况良好',
+                    msg: '各项财务指标处于健康区间，继续保持当前经营策略。'
+                });
+            }
+            
+            container.innerHTML = alerts.map(alert => `
+                <div class="${alert.type === 'danger' ? 'danger-card' : alert.type === 'warning' ? 'warning-card' : 'metric-card'} rounded-xl p-4 flex items-start gap-3">
+                    <div class="mt-1">
+                        ${alert.type === 'danger' ? 
+                            '<svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>' :
+                          alert.type === 'warning' ?
+                            '<svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>' :
+                            '<svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>'
+                        }
+                    </div>
+                    <div>
+                        <h4 class="font-semibold ${alert.type === 'danger' ? 'text-red-400' : alert.type === 'warning' ? 'text-amber-400' : 'text-emerald-400'}">${alert.title}</h4>
+                        <p class="text-sm text-slate-400 mt-1">${alert.msg}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function initCharts() {
+            // 修复：确保 canvas 有明确的父容器高度
+            const ctx1 = document.getElementById('profitChart').getContext('2d');
+            profitChart = new Chart(ctx1, {
+                type: 'bar',
+                data: {
+                    labels: ['营业收入', '变动成本', '贸易费用', '固定成本', '所得税', '净利润'],
+                    datasets: [{
+                        label: '金额 (RMB)',
+                        data: [0, 0, 0, 0, 0, 0],
+                        backgroundColor: [
+                            'rgba(16, 185, 129, 0.8)',
+                            'rgba(239, 68, 68, 0.8)',
+                            'rgba(245, 158, 11, 0.8)',
+                            'rgba(139, 92, 246, 0.8)',
+                            'rgba(59, 130, 246, 0.8)',
+                            'rgba(16, 185, 129, 0.9)'
+                        ],
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false, // 关键：允许图表适应容器
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                            ticks: { color: '#94a3b8' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#94a3b8' }
+                        }
+                    }
+                }
+            });
+
+            const ctx2 = document.getElementById('costChart').getContext('2d');
+            costChart = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: ['LED灯珠', '铝基板', '驱动电源', '结构件', '人工', '包装'],
+                    datasets: [{
+                        data: [0, 0, 0, 0, 0, 0],
+                        backgroundColor: [
+                            '#10b981', '#34d399', '#6ee7b7',
+                            '#f59e0b', '#fbbf24', '#fcd34d'
+                        ],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false, // 关键：允许图表适应容器
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: { 
+                                color: '#94a3b8', 
+                                font: { size: 11 },
+                                boxWidth: 12
+                            }
+                        }
+                    }
+                }
+            });
+
+            const ctx3 = document.getElementById('sensitivityChart').getContext('2d');
+            sensitivityChart = new Chart(ctx3, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: '净利润',
+                        data: [],
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0
+                    }, {
+                        label: '当前点位',
+                        data: [],
+                        borderColor: '#f59e0b',
+                        backgroundColor: '#f59e0b',
+                        pointRadius: 8,
+                        pointHoverRadius: 10,
+                        showLine: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false, // 关键：允许图表适应容器
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: { 
+                            display: true, 
+                            labels: { color: '#94a3b8' } 
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': ¥' + context.parsed.y.toLocaleString();
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                            ticks: { color: '#94a3b8' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#94a3b8' }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateCharts(data) {
+            // Update profit chart
+            profitChart.data.datasets[0].data = [
+                data.totalRevenue,
+                -data.totalVariableCost,
+                -data.totalTradeCost,
+                -data.totalFixedCost,
+                -data.tax,
+                data.netProfit
+            ];
+            profitChart.update();
+
+            // Update cost chart
+            costChart.data.datasets[0].data = [
+                data.costLed,
+                data.costAluminum,
+                data.costDriver,
+                data.costHousing,
+                data.costLabor,
+                data.costPackaging
+            ];
+            costChart.update();
+
+            // Update sensitivity chart
+            const utilizations = [30, 40, 50, 60, 70, 80, 90, 100];
+            const profits = utilizations.map(u => {
+                const units = data.monthlyCapacity * u / 100;
+                const revenuePerUnit = data.totalRevenue / (data.monthlyCapacity * 0.75); // Approximate
+                const costPerUnit = data.contributionMargin;
+                return (revenuePerUnit - costPerUnit) * units - data.totalFixedCost;
+            });
+            
+            const currentUtil = parseFloat(document.getElementById('utilizationRate').value);
+            const currentProfit = data.netProfit;
+            
+            sensitivityChart.data.labels = utilizations.map(u => u + '%');
+            sensitivityChart.data.datasets[0].data = profits;
+            sensitivityChart.data.datasets[1].data = utilizations.map((u, i) => u === currentUtil ? profits[i] : null);
+            sensitivityChart.update();
+        }
+
+        function exportReport() {
+            alert('【开发中】报告导出功能：在实际应用中，这里将生成PDF或Excel格式的详细财务分析报告。\n\n包含内容：\n1. 完整损益表\n2. 现金流量预测\n3. 敏感性分析详情\n4. 风险提示与建议\n5. 三年财务预测');
+        }
+    </script>
+</body>
+</html>
